@@ -1,6 +1,7 @@
 <?php
 
 use MediaWiki\Extension\KZBrokenLinks\SheetsClient;
+use MediaWiki\Http\HttpRequestFactory;
 use MediaWiki\MediaWikiServices;
 
 /**
@@ -15,6 +16,15 @@ abstract class KZBrokenLinksMaintenance extends Maintenance {
 	private int $rateLimit;
 
 	/**
+	 * The HTTP client factory, for both the Sheets API and the link checks.
+	 *
+	 * @return HttpRequestFactory
+	 */
+	protected function getHttpRequestFactory(): HttpRequestFactory {
+		return MediaWikiServices::getInstance()->getHttpRequestFactory();
+	}
+
+	/**
 	 * Create a Google Sheets client authenticated with the configured service-account key.
 	 *
 	 * @return SheetsClient
@@ -22,7 +32,7 @@ abstract class KZBrokenLinksMaintenance extends Maintenance {
 	protected function getSheetsClient(): SheetsClient {
 		$googleConfig = $this->getConfig()->get( 'KZBrokenLinksGoogleConfig' );
 		return new SheetsClient(
-			MediaWikiServices::getInstance()->getHttpRequestFactory(),
+			$this->getHttpRequestFactory(),
 			$googleConfig[ 'keyPath' ]
 		);
 	}

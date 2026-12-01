@@ -9,8 +9,6 @@ require_once ( "$IP/maintenance/Maintenance.php" );
 require_once ( "$IP/extensions/KZBrokenLinks/includes/KZBrokenLinksMaintenance.php" );
 // @codingStandardsIgnoreEnd
 
-use MediaWiki\MediaWikiServices;
-
 /**
  * Maintenance script to sync the Mediawiki table externalinks to Google Sheets
  *
@@ -136,7 +134,7 @@ class HealthCheckLinks extends KZBrokenLinksMaintenance {
 
 					// Call out to URL and check response status
 					$last_status = $rows[$row_i][5] ?? 0;
-					$result = $this->calloutToUrl( $url, $protocol, $last_status >= 300 );
+					$result = $this->calloutToUrl( $url, $last_status >= 300 );
 					$redirectUrl = ( strtolower( $result['finalUrl'] ) != $url ) ? $result['finalUrl'] : '';
 
 					// Add status update to batch.
@@ -171,19 +169,43 @@ class HealthCheckLinks extends KZBrokenLinksMaintenance {
 	}
 
 	/**
-	 * Perform the callout and compile results.
+	 * Check a URL and compile the result.
+	 *
+	 * A link whose last check passed is checked with HEAD, which skips the response
+	 * body. Some servers answer HEAD with an error (often 405) while GET works, so a
+	 * HEAD that does not come back healthy is retried with GET in the same check and
+	 * the GET result is the one recorded. A link whose last check failed goes
+	 * straight to GET.
+	 *
 	 * @param string $url The URL to check
 	 * @param bool $lastCheckFailed Whether the last check returned a failure code
 	 * @return array $result Array of information from the server response
 	 */
 	private function calloutToUrl( $url, $lastCheckFailed = false ) {
+		if ( !$lastCheckFailed ) {
+			$result = $this->requestUrl( $url, 'HEAD' );
+			if ( $result['code'] < 300 ) {
+				return $result;
+			}
+		}
+		return $this->requestUrl( $url, 'GET' );
+	}
+
+	/**
+	 * Make one request to a URL.
+	 *
+	 * @param string $url The URL to check
+	 * @param string $method HEAD or GET
+	 * @return array $result Status code (999 when there was no response), final URL
+	 *  and, on failure, the error
+	 */
+	private function requestUrl( $url, $method ) {
 		// Config
 		$config = $this->getConfig()->get( 'KZBrokenLinksHttpConfig' );
 		$proxy = empty( $config[ 'proxy' ] ) ? null : $config[ 'proxy' ];
 		$timeout = empty( $config[ 'timeout' ] ) ? 30 : $config[ 'timeout' ];
 		$agent = empty( $config[ 'agent' ] ) ? 'Kol-Zchut Broken Links HealthCheckLinks' : $config[ 'agent' ];
 		$followRedirects = $config[ 'followRedirects' ] ?? true;
-		$method = $lastCheckFailed ? 'GET' : 'HEAD';
 
 		// Make the callout
 		$httpOptions = [
@@ -197,8 +219,7 @@ class HealthCheckLinks extends KZBrokenLinksMaintenance {
 			// 'caInfo' => $caBundlePath,
 		];
 
-		$httpRequest = MediaWikiServices::getInstance()->getHttpRequestFactory()->create(
-			$url, $httpOptions, __METHOD__ );
+		$httpRequest = $this->getHttpRequestFactory()->create( $url, $httpOptions, __METHOD__ );
 		$sv = $httpRequest->execute()->getStatusValue();
 
 		// Assemble response data.
