@@ -1,0 +1,8 @@
+{
+	"@metadata": {
+		"authors": [
+			"Dror S. [FFS]"
+		]
+	},
+	"kzbrokenlinks-desc": "סקריפטי תחזוקה שמעתיקים את הקישורים החיצוניים באתר ל־Google Sheets, בודקים אותם ומעדכנים שם את מצבם"
+}
